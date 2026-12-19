@@ -34,10 +34,10 @@ test("mock registration, saved session, logout, returning login and deletion", a
   await tap("Verify code");
   await input.fill("Demo Patient");
   await tap("Create account");
-  await expect(page.getByText("Demo Patient")).toBeVisible();
+  await expect(page.getByText("Demo Patient", { exact: true })).toBeVisible();
   await page.reload();
   await settings();
-  await expect(page.getByText("Demo Patient")).toBeVisible();
+  await expect(page.getByText("Demo Patient", { exact: true })).toBeVisible();
   await tap("Favourites");
   await expect(page.getByText(/Tap the heart/)).toBeVisible();
   await tap("Back");
@@ -51,7 +51,7 @@ test("mock registration, saved session, logout, returning login and deletion", a
   const next = await otp();
   await input.fill(next);
   await tap("Verify code");
-  await expect(page.getByText("Demo Patient")).toBeVisible();
+  await expect(page.getByText("Demo Patient", { exact: true })).toBeVisible();
   await tap("My account");
   await tap("Delete account");
   await tap("Delete permanently");

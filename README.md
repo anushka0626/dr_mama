@@ -31,6 +31,14 @@ The patient_auth role writes to a separate PostgreSQL schema. Sessions expire af
 
 For an existing checkout run `npm run migrate` in services/api, restart the API and run `npm ci` in apps/patient before starting Expo. Keep the API on loopback and open the web app at http://localhost:8094.
 
+## Family profiles
+
+Sign in with fictional data, then open **Settings → Family profiles**. Every account has a Self profile. Editing its name updates the account name. Add a parent, child, spouse or other family member, then use **Select** to make them the active patient. The home screen shows the selected name and opens the switcher. The selection persists across sessions on that account. Removing the active member returns the selection to Self.
+
+Only the name and relationship are required. Date of birth, gender, blood group, address, emergency mobile, medical notes and a square thumbnail are optional. Profiles are stored in local PostgreSQL. The mock OTP system gives anyone with the number access to these records. **Do not enter real personal details, health information or photos.**
+
+Migration 007 creates profiles for existing accounts and adds a trigger for future registrations. The family routes require a valid session and matching X-Account-Id header. GET and POST use /api/auth/family. PUT and DELETE target /api/auth/family/{id}. POST /api/auth/family/{id}/activate changes the selection. Account deletion cascades to profiles. Discovery favourites and recent listings stay at the account level. Appointments, prescriptions and reminders will use the selected profile in later phases.
+
 ## Patient discovery
 
 Run `npm run migrate` in services/api and restart the API after updating. Install the updated patient dependencies with `npm ci` in apps/patient. The location picker supports manual selection or a one-time foreground GPS fix. GPS selects both pilot areas using `area=pilot`. Coordinates stay in app memory. Select a manual area to clear them. Favourites are saved per listing on this device.

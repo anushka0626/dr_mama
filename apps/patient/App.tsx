@@ -1,3 +1,5 @@
+import { Avatar, FamilyList, MemberForm, PatientChip } from "./Family";
+import { familyRequest, type Member } from "./account";
 import AccountScreen from "./AccountScreen";
 import { type Account, accountRequest } from "./account";
 import {
@@ -12,6 +14,7 @@ import React, { useState, useEffect } from "react";
 import {
   Linking,
   ActivityIndicator,
+  AppState,
   BackHandler,
   Platform,
   Pressable,
@@ -78,6 +81,8 @@ type Page =
   | "home"
   | "nearby"
   | "recent"
+  | "family"
+  | "member"
   | "account"
   | "settings"
   | "area"
@@ -151,6 +156,12 @@ function SpecialtyIcon({
 function Patient() {
   const [loaded, error] = useFonts(fonts);
   const [patient, setPatient] = useState<Account | null>(null);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [editing, setEditing] = useState<Member | null>(null);
+  const [familyError, setFamilyError] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const owner = patient?.id;
+  const activeMember = members.find((member) => member.active);
   const [prefs, setPrefs] = useState(initial);
   const { lang, scale, area, recent } = prefs;
   const [stack, setStack] = useState<Page[]>(["splash"]);
@@ -254,6 +265,9 @@ function Patient() {
     }
     const updated = { ...initial, lang, area, scale, ...stored };
     setPrefs(updated);
+    setMembers([]);
+    setEditing(null);
+    setFamilyError(false);
     setPatient(next);
     setOrigin(null);
     setQuery("");
@@ -302,7 +316,42 @@ function Patient() {
     });
     return () => listener.remove();
   }, [stack.length]);
+  function familyChanged(rows: Member[]) {
+    setMembers(rows);
+    setFamilyError(false);
+    const self = rows.find((p) => p.relation === "self");
+    if (self)
+      setPatient((prev) => (prev ? { ...prev, name: self.name } : null));
+  }
+  useEffect(() => {
+    if (!owner) return;
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") setRefresh((n) => n + 1);
+    });
+    return () => listener.remove();
+  }, [owner]);
+  useEffect(() => {
+    if (!owner) return;
+    let active = true;
+    setFamilyError(false);
+    familyRequest(owner)
+      .then((rows) => {
+        if (active) familyChanged(rows);
+      })
+      .catch((e) => {
+        if (!active) return;
+        if (e.message === "expired") void switchAccount(null);
+        else setFamilyError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [owner, refresh]);
   const titles: Record<Page, string> = {
+    family: t("माझे कुटुंब", "Family profiles"),
+    member: editing?.id
+      ? t("प्रोफाइल बदला", "Edit profile")
+      : t("सदस्य जोडा", "Add family member"),
     splash: "Dr Mama",
     language: t("भाषा निवडा", "Language"),
     home: "Dr Mama",
@@ -567,6 +616,9 @@ function Patient() {
         return (
           <>
             {location}
+            {patient && (
+              <PatientChip active={activeMember} open={() => go("family")} />
+            )}
             <View>
               <Label bold color={teal} size={compact ? 20 : 23}>
                 {t("नमस्कार!", "Hello!")}
@@ -1129,6 +1181,39 @@ function Patient() {
             />
           </View>
         );
+      case "family":
+        return (
+          patient && (
+            <FamilyList
+              owner={patient.id}
+              profiles={members}
+              changed={familyChanged}
+              expired={() => void switchAccount(null)}
+              failed={familyError}
+              retry={() => setRefresh((n) => n + 1)}
+              edit={(profile) => {
+                setEditing(profile);
+                go("member");
+              }}
+            />
+          )
+        );
+      case "member":
+        return (
+          patient &&
+          editing && (
+            <MemberForm
+              owner={patient.id}
+              member={editing}
+              expired={() => void switchAccount(null)}
+              changed={(rows) => {
+                familyChanged(rows);
+                setEditing(null);
+                back();
+              }}
+            />
+          )
+        );
       case "account":
         return (
           <AccountScreen
@@ -1141,13 +1226,28 @@ function Patient() {
         return (
           <>
             <View style={[s.center, { paddingVertical: 22 }]}>
-              <UserRound size={64} color={teal} />
+              {patient && members[0] ? (
+                <Avatar member={members[0]} size={84} />
+              ) : (
+                <UserRound size={64} color={teal} />
+              )}
               <Label bold size={24}>
                 {patient?.name ?? t("अतिथी वापरकर्ता", "Guest user")}
               </Label>
               {patient && <Label color={muted}>+91 {patient.mobile}</Label>}
             </View>
+            {patient && (
+              <>
+                {activeMember && (
+                  <Label color={teal} bold>
+                    {t("रुग्ण • ", "Patient · ") + activeMember.name}
+                  </Label>
+                )}
+                <Button title={titles.family} onPress={() => go("family")} />
+              </>
+            )}
             <Button
+              outline={!!patient}
               icon={UserRound}
               title={titles.account}
               onPress={() => go("account")}

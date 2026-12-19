@@ -1,6 +1,7 @@
 import express, { type Request, type Response } from "express";
 import { randomBytes, randomInt, createHash } from "node:crypto";
 import pg from "pg";
+import { familyRouter } from "./family.ts";
 // @ts-expect-error Config is also shared with the plain JS migration runner.
 import { config } from "./db.mjs";
 
@@ -87,6 +88,7 @@ auth.use((req, res, next) => {
     if (entry.expires <= Date.now()) registrations.delete(id);
   next();
 });
+auth.use("/family", familyRouter(authDb, sessionKey));
 auth.use(express.json({ limit: "2kb" }));
 auth.post("/request", (req, res) => {
   const mobile = req.body?.mobile;

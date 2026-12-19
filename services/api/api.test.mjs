@@ -196,3 +196,102 @@ test("directory and patient data have separate permissions", async () => {
   );
   assert.equal(result.rows[0].writes, false);
 });
+async function createDemo(t, name) {
+  const mobile = testMobile();
+  const { mockOtp } = await authCall("request", { mobile });
+  const { registration } = await authCall("verify", { mobile, code: mockOtp });
+  const account = await authCall("register", { registration, name });
+  t.after(() =>
+    authDb.query("DELETE FROM patient_access.accounts WHERE id=$1", [
+      account.patient.id,
+    ]),
+  );
+  return account;
+}
+async function family(
+  account,
+  path = "",
+  method = "GET",
+  body = undefined,
+  status = 200,
+  owner = account.patient.id,
+) {
+  const response = await fetch(
+    "http://127.0.0.1:" + server.address().port + "/api/auth/family" + path,
+    {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Patient-Client": "native",
+        "X-Account-Id": owner,
+        Authorization: "Bearer " + account.token,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    },
+  );
+  const result = await response.json();
+  assert.equal(
+    response.status,
+    status,
+    method + " " + path + " " + (result.error ?? ""),
+  );
+  return result.profiles;
+}
+test("family profiles are account-scoped and active patient falls back to self", async (t) => {
+  const a = await createDemo(t, "Owner A");
+  const b = await createDemo(t, "Owner B");
+  const [self] = await family(a);
+  assert.ok(self.active && self.relation === "self");
+  await family(a, "", "POST", { name: "Duplicate", relation: "self" }, 400);
+  await family(a, "/" + self.id, "DELETE", undefined, 404);
+  await family(a, "/" + self.id, "PUT", { ...self, name: "Updated Owner" });
+  assert.equal(
+    (await authCall("session", null, 200, a.token)).patient.name,
+    "Updated Owner",
+  );
+  const data = {
+    name: "Demo Parent",
+    relation: "parent",
+    gender: "female",
+    dob: "1960-02-29",
+    blood: "AB+",
+    history: "Example note",
+    address: "Katraj",
+    emergency: "6999999999",
+  };
+  for (const invalid of [
+    { dob: "2023-02-29" },
+    { dob: "3000-01-01" },
+    { emergency: "123" },
+    { blood: "X+" },
+    { photo: "not an image" },
+  ]) {
+    await family(a, "", "POST", { ...data, ...invalid }, 400);
+  }
+  const [, parent] = await family(a, "", "POST", data);
+  assert.equal(parent.dob, data.dob);
+  const path = "/" + parent.id;
+  await family(b, "", "GET", undefined, 401, a.patient.id);
+  await family(b, path, "PUT", data, 404);
+  await family(b, path + "/activate", "POST", undefined, 404);
+  await family(b, path, "DELETE", undefined, 404);
+  assert.equal((await family(b)).length, 1);
+  await family(a, path, "PUT", { ...data, relation: "self" }, 404);
+  await family(a, path + "/activate", "POST");
+  assert.equal((await family(a)).find((p) => p.active).name, data.name);
+  const remaining = await family(a, path, "DELETE");
+  assert.equal(remaining.length, 1);
+  assert.ok(remaining[0].active);
+  await family(a, "", "POST", data);
+  await authCall("account", null, 200, a.token);
+  await family(a, "", "GET", undefined, 401);
+  assert.equal(
+    (
+      await authDb.query(
+        "SELECT 1 FROM patient_access.profiles WHERE account_id=$1",
+        [a.patient.id],
+      )
+    ).rowCount,
+    0,
+  );
+});
