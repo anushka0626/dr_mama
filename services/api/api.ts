@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import pg from "pg";
 import { auth } from "./auth.ts";
+import { loadVoiceConfig, voiceRouter } from "./src/modules/voice/index.ts";
 // @ts-expect-error Shared native ESM config used by the migration runner.
 import { config } from "./db.mjs";
 
@@ -20,6 +21,15 @@ app.use((_req, res, next) => {
   next();
 });
 app.use("/api/auth", auth);
+const voice = loadVoiceConfig();
+app.get("/api/voice/status", (_req, res) => {
+  res.json({
+    sample: voice.sttProvider === "mock",
+    silent: voice.ttsProvider === "mock",
+    external: !voice.mockMode,
+  });
+});
+app.use("/api/voice", voiceRouter);
 const columns =
   "id, ARRAY[name_mr,name_en] AS name, area,specialty,degree,hours,fee,demo_fee,hospital,sample,address,source_file,source_page,unverified,languages,windows,landmark,latitude,longitude";
 const validId = (v: unknown): v is string =>

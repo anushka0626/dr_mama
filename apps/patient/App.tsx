@@ -1,3 +1,4 @@
+import { VoiceSearch } from "./VoiceSearch";
 import { Care, type Tab } from "./Care";
 import { useAlerts } from "./alerts";
 import { ClipboardList, Bell } from "lucide-react-native";
@@ -64,7 +65,6 @@ import {
   Languages,
   UserRound,
   Trash2,
-  Square,
   Phone,
   Clock,
   IndianRupee,
@@ -104,7 +104,6 @@ type Page =
   | "settings"
   | "area"
   | "voice"
-  | "confirm"
   | "results"
   | "detail"
   | "saved"
@@ -224,7 +223,6 @@ function Patient() {
   const [booking, setBooking] = useState<Draft | null>(null);
   const [receipt, setReceipt] = useState<Visit | null>(null);
   const [current, setCurrent] = useState(0);
-  const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState(false);
   const [storageError, setStorageError] = useState(false);
   const { width, height } = useWindowDimensions();
@@ -412,7 +410,6 @@ function Patient() {
     settings: t("माझे प्रोफाइल", "My profile"),
     area: t("ठिकाण निवडा", "Choose area"),
     voice: t("बोलून सांगा", "Voice search"),
-    confirm: t("मजकूर तपासा", "Check your words"),
     results: t("शोध परिणाम", "Search results"),
     detail: t("तपशील", "Details"),
     size: t("अक्षरांचा आकार", "Text size"),
@@ -777,73 +774,18 @@ function Patient() {
         );
       case "voice":
         return (
-          <View style={[s.fill, s.center]}>
-            <Label size={24} bold>
-              {t("आवाज शोधाचे प्रात्यक्षिक", "Voice search preview")}
-            </Label>
-            <VoiceButton
-              title={t("नमुना पहा", "Try sample")}
-              onPress={() => {
-                setDraft(t("अस्थिरोग", "Orthopaedic"));
-                go("confirm");
-              }}
-            />
-            <View style={[s.row, { gap: 5, height: 65 }]}>
-              {[
-                8, 14, 23, 16, 34, 25, 45, 18, 55, 40, 25, 38, 16, 24, 10, 15,
-                6,
-              ].map((v, i) => (
-                <View
-                  key={i}
-                  style={{
-                    width: 4,
-                    height: v,
-                    borderRadius: 3,
-                    backgroundColor: teal,
-                  }}
-                />
-              ))}
-            </View>
-            <View style={s.note}>
-              <Label>
-                {t(
-                  "आवाज रेकॉर्ड केला जात नाही. नमुना मजकूर वापरून पहा.",
-                  "No audio is recorded. Try a sample transcript.",
-                )}
-              </Label>
-            </View>
-            <Button
-              outline
-              icon={Square}
-              title={t("बंद करा", "Close")}
-              onPress={back}
-            />
-          </View>
-        );
-      case "confirm":
-        return (
-          <View style={[s.fill, s.stack, { justifyContent: "center" }]}>
-            <Label size={24} bold>
-              {t("हे बरोबर आहे का?", "Is this correct?")}
-            </Label>
-            <Field
-              edit
-              hint={t("मजकूर बदला", "Edit text")}
-              value={draft}
-              update={setDraft}
-              submit={() => browse(0, draft)}
-            />
-            <Button
-              title={t("होय, शोधा", "Yes, search")}
-              icon={Check}
-              onPress={() => browse(0, draft)}
-            />
-            <Button
-              outline
-              title={t("पुन्हा प्रयत्न करा", "Try again")}
-              onPress={back}
-            />
-          </View>
+          <VoiceSearch
+            lang={lang}
+            current={activeArea}
+            specialties={specialties}
+            areas={areas}
+            search={(locationId, specialtyId) => {
+              setOrigin(null);
+              change({ area: locationId });
+              browse(1);
+              setSpecialty(specialtyId);
+            }}
+          />
         );
       case "nearby":
       case "results": {

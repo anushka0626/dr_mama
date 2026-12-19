@@ -76,6 +76,17 @@ Hours are historical time windows in Pune local time. Where meridiems were omitt
 
 In apps/patient run `node --experimental-strip-types --test discovery.test.mjs` for the filter and distance checks.
 
+## Marathi voice search
+
+The Express API mounts the voice module from `ai-voice` (5f60604) under `/api/voice`. The patient client adapts the speech service to Expo SDK 55 with `expo-audio`. Both directory and voice requests use the same API origin on port 4100. Install dependencies with `npm.cmd ci` in both services/api and apps/patient, apply migration 010 via `npm.cmd run migrate` in services/api, then restart both servers.
+
+Open **Speak now** to record up to 30 seconds, or type a phrase such as “कात्रजमध्ये गुडघा दुखतो”. Review the words, location and specialty before opening results. Leaving the screen stops playback and discards an unfinished recording. If the service flags an emergency the app offers a call to 108 and skips directory lookup. This is a discovery tool and cannot reliably detect emergencies or diagnose illness.
+
+- Local setup defaults to `VOICE_MOCK_MODE=true`. The mock accepts audio and returns a fixed transcript and silent WAV. Typed or edited text goes through local keyword matching. Use fictional examples.
+- To try live speech, set `VOICE_MOCK_MODE=false` and `SARVAM_API_KEY` in the ignored root `.env`, then restart the API. Keep the key server-side. Live mode sends audio and text to Sarvam. A missing key selects mock mode. Check `GET /api/voice/status` for sample, silent and external flags. Keep this unauthenticated demo server private.
+- The client uses `POST /api/voice/stt`, `/analyze` and `/tts` with Marathi playback at 0.9 pace. Search reuses `GET /api/providers` with catalog IDs. Ophthalmologist maps to Eye surgeon. Missing pilot specialties have empty results. Katraj and Bibwewadi are recognized directly. Pune or an unspecified area uses the selected locality.
+- Run the API and browser test suites in mock mode. The voice browser tests use synthetic audio. Test live transcription, playback, and microphone permission separately on a device before a pilot.
+
 ## Directory API
 
 - GET /api/catalog returns bilingual areas and specialties.

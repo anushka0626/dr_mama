@@ -14,6 +14,9 @@ if (!existsSync(file)) {
     { flag: "wx", mode: 0o600 },
   );
 }
+if (!/^(VOICE_MOCK_MODE|SARVAM_API_KEY)=/m.test(readFileSync(file, "utf8"))) {
+  appendFileSync(file, "\nVOICE_MOCK_MODE=true\n");
+}
 if (!/^AUTH_PASSWORD=/m.test(readFileSync(file, "utf8"))) {
   appendFileSync(
     file,

@@ -5,7 +5,8 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "android": {
-      "package": "in.doctormama.patient"
+      "package": "in.doctormama.patient",
+      "permissions": ["android.permission.RECORD_AUDIO"]
     },
     "plugins": [
       "expo-secure-store",
@@ -13,12 +14,18 @@
         "expo-image-picker",
         {
           "cameraPermission": false,
-          "microphonePermission": false,
+          "microphonePermission": "Record a short message to search for doctors.",
           "photosPermission": "Choose a profile photo for your demo patient."
         }
       ],
       "expo-sharing",
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Record a short message to search for doctors."
+        }
+      ]
     ]
   }
 }

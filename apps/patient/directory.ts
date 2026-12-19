@@ -26,7 +26,9 @@ export type Provider = {
 type Entry = { id: number; name: string[] };
 export type Catalog = { areas: Entry[]; specialties: Entry[] };
 const host = Platform.OS === "android" ? "10.0.2.2" : "127.0.0.1";
-const base = process.env.EXPO_PUBLIC_API_URL || `http://${host}:4100`;
+export const base = (
+  process.env.EXPO_PUBLIC_API_URL || `http://${host}:4100`
+).replace(/\/+$/, "");
 
 export function useResource<T>(path: string | null, delay = 0) {
   const [attempt, retry] = useState(0);

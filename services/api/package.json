@@ -6,19 +6,27 @@
     "contacts": "node --env-file=../../.env import-contacts.mjs",
     "setup": "node setup.mjs && docker compose up -d --wait db && npm run migrate",
     "migrate": "node setup.mjs && node --env-file=../../.env migrate.mjs",
-    "start": "node --env-file=../../.env --experimental-strip-types server.ts",
-    "test": "tsc --noEmit && node --env-file=../../.env --experimental-strip-types --test api.test.mjs"
+    "start": "node --env-file=../../.env --import tsx server.ts",
+    "test": "tsc --noEmit && vitest run src/modules/voice && node --env-file=../../.env --import tsx --test api.test.mjs"
   },
   "dependencies": {
     "cors": "^2.8.6",
+    "dotenv": "^16.6.1",
     "express": "^5.3.0",
-    "pg": "^8.23.1"
+    "multer": "^2.5.0",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
-    "typescript": "5.9"
+    "@types/supertest": "^7.2.1",
+    "supertest": "^7.3.2",
+    "typescript": "5.9",
+    "vitest": "^5.1.2"
   }
 }
