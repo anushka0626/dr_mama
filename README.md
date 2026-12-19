@@ -87,6 +87,10 @@ Open **Speak now** to record up to 30 seconds, or type a phrase such as “क�
 - The client uses `POST /api/voice/stt`, `/analyze` and `/tts` with Marathi playback at 0.9 pace. Search reuses `GET /api/providers` with catalog IDs. Ophthalmologist maps to Eye surgeon. Missing pilot specialties have empty results. Katraj and Bibwewadi are recognized directly. Pune or an unspecified area uses the selected locality.
 - Run the API and browser test suites in mock mode. The voice browser tests use synthetic audio. Test live transcription, playback, and microphone permission separately on a device before a pilot.
 
+### One-turn recommendations
+
+Voice search gives one reply without follow-up questions. The model or local matcher selects a specialty. The app adds a fixed bilingual visit-preparation tip and the first matching directory listing, preferring the requested area. It labels alternatives in the other pilot area. Directory order does not indicate clinical quality or availability. Scores below 0.6 use a general physician fallback. This is a demo threshold without clinical validation. The reply contains no diagnosis or treatment advice.
+
 ## Directory API
 
 - GET /api/catalog returns bilingual areas and specialties.

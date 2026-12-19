@@ -7,7 +7,8 @@ import {
   ActivityIndicator,
   TextInput,
 } from "react-native";
-import { Check, Phone, Square, RotateCcw } from "lucide-react-native";
+import { Phone, Square, RotateCcw } from "lucide-react-native";
+import { recommendation } from "./voiceRecommendation";
 import { SpeechService, type AnalysisResult } from "./speechService";
 import { useResource, type Provider } from "./directory";
 import { Button, Label, s, VoiceButton, sage, muted, ink } from "./ui";
@@ -26,12 +27,14 @@ export function VoiceSearch({
   areas,
   specialties,
   search,
+  openDoctor,
 }: {
   lang: number;
   current: number;
   areas: string[][];
   specialties: string[][];
   search: (area: number, specialty: number) => void;
+  openDoctor: (id: number) => void;
 }) {
   const t = (mr: string, en: string) => (lang ? en : mr);
   const mode = useResource<Mode>("voice/status");
@@ -44,18 +47,24 @@ export function VoiceSearch({
   const session = useRef(new SpeechService());
   const busy = useRef(false);
   const area = result ? locationFor(result, current) : current;
+  const uncertain = !!result && result.confidence < 0.6;
+  const category = uncertain ? "General Physician" : result?.specialty;
   const specialty = specialties.findIndex(
     (entry) =>
       entry?.[1].toLowerCase() ===
-      (result?.specialty === "Ophthalmologist"
+      (category === "Ophthalmologist"
         ? "eye surgeon"
-        : result?.specialty.toLowerCase()),
+        : category?.toLowerCase()),
   );
   const preview = useResource<Provider[]>(
     result && !result.isEmergency && area >= 0 && specialty > 0
-      ? "providers?area=" + area + "&kind=doctor&specialty=" + specialty
+      ? "providers?area=pilot&kind=doctor&specialty=" + specialty
       : null,
   );
+  const reply =
+    category && preview.data && area >= 0 && !result?.isEmergency
+      ? recommendation(category, uncertain, area, areas, preview.data)
+      : undefined;
   const reset = () => {
     session.current.stopSpeaking();
     setResult(undefined);
@@ -89,14 +98,18 @@ export function VoiceSearch({
     if (!result) return;
     if (result.isEmergency) {
       speak(result.emergencyMessageMr || "कृपया 108 वर कॉल करा.");
-    } else if (preview.data) {
+    } else if (area < 0) {
+      speak("सध्या फक्त कात्रज आणि बिबवेवाडी येथील डॉक्टरांच्या नोंदी उपलब्ध आहेत.");
+    } else if (reply) {
       speak(
-        areas[area][0] +
-          " येथे " +
-          result.specialtyMr +
-          " यांच्या " +
-          preview.data.length +
-          " नोंदी सापडल्या.",
+        (uncertain
+          ? ""
+          : "तुमच्या वर्णनानुसार सुचवलेली शाखा आहे " +
+            specialties[specialty][0] +
+            ". ") +
+          reply.next[0] +
+          " " +
+          reply.availability[0],
       );
     }
   }, [result, preview.data]);
@@ -282,20 +295,34 @@ export function VoiceSearch({
                       { backgroundColor: sage, borderRadius: 16, padding: 16 },
                     ]}
                   >
+                    <Label color={muted} size={15}>
+                      {t("सुचवलेली शाखा", "Suggested specialty")}
+                    </Label>
                     <Label bold size={20}>
                       {specialties[specialty][lang]} · {areas[area][lang]}
                     </Label>
-                    {preview.data ? (
-                      <Label>
-                        {preview.data.length
-                          ? t("डॉक्टरांच्या नोंदी", "Doctor listings") +
-                            " · " +
-                            preview.data.length
-                          : t(
-                              "या भागात नोंद नाही.",
-                              "No listings in this area.",
-                            )}
-                      </Label>
+                    {reply ? (
+                      <>
+                        <Label left>{reply.next[lang]}</Label>
+                        <Label left>{reply.availability[lang]}</Label>
+                        {reply.match && (
+                          <>
+                            <Label color={muted} size={15}>
+                              {t(
+                                "नोंदीची पडताळणी बाकी आहे.",
+                                "Listing pending verification.",
+                              )}
+                            </Label>
+                            <Button
+                              title={t(
+                                "डॉक्टरचे प्रोफाइल पहा",
+                                "View doctor profile",
+                              )}
+                              onPress={() => openDoctor(reply.match.id)}
+                            />
+                          </>
+                        )}
+                      </>
                     ) : preview.error ? (
                       <Button
                         title={t("पुन्हा प्रयत्न करा", "Retry")}
@@ -305,11 +332,22 @@ export function VoiceSearch({
                       <ActivityIndicator />
                     )}
                   </View>
-                  <Button
-                    icon={Check}
-                    title={t("होय, शोधा", "Yes, search")}
-                    onPress={() => search(area, specialty)}
-                  />
+                  {reply && (
+                    <Button
+                      outline
+                      title={
+                        reply.match
+                          ? t("सर्व जुळणारे डॉक्टर पहा", "See all matches")
+                          : t("या भागातील सर्व डॉक्टर", "Browse local doctors")
+                      }
+                      onPress={() =>
+                        search(
+                          reply.match?.area ?? area,
+                          reply.match ? specialty : 0,
+                        )
+                      }
+                    />
+                  )}
                 </>
               )}
               <Button

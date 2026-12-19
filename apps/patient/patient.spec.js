@@ -21,7 +21,7 @@ test("bilingual patient discovery and saved preferences", async ({ page }) => {
   await page.screenshot({ path: "test-results/home.png" });
   await tap("बोलून सांगा");
   await tap("नमुना पहा");
-  await tap("होय, शोधा");
+  await tap("सर्व जुळणारे डॉक्टर पहा");
   await tap("डॉ. नीरज आडकर");
 
   await expect(page.getByText(/पडताळणी बाकी. जाण्यापूर्वी/)).toBeVisible();

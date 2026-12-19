@@ -775,6 +775,7 @@ function Patient() {
       case "voice":
         return (
           <VoiceSearch
+            openDoctor={open}
             lang={lang}
             current={activeArea}
             specialties={specialties}

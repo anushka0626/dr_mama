@@ -31,17 +31,37 @@ test("record a synthetic mic, review sample, change locality and search", async 
   await tap("Stop and review");
   expect((await upload).status()).toBe(200);
   await expect(page.getByText("Orthopaedic · Katraj")).toBeVisible();
-  expect((await tts).request().postDataJSON().pace).toBe(0.9);
+  const spoken = (await tts).request().postDataJSON();
+  expect(spoken.pace).toBe(0.9);
+  expect(spoken.text).toContain("नीरज आडकर");
+  expect(spoken.text).not.toContain("?");
+  await expect(page.getByText(/which movements make it worse/)).toBeVisible();
   await page.getByRole("textbox").fill("dentist in Bibwewadi");
   await tap("Check my words");
   await expect(page.getByText("Dentist · Bibwewadi")).toBeVisible();
-  await expect(page.getByText("No listings in this area.")).toBeVisible();
+  await expect(page.getByText(/No matching listings/)).toBeVisible();
+  await expect(page.getByText("View doctor profile")).toHaveCount(0);
   const search = page.waitForRequest(
-    "**/api/providers?area=1&kind=doctor&specialty=13&q=",
+    "**/api/providers?area=1&kind=doctor&specialty=0&q=",
   );
-  await tap("Yes, search");
+  await tap("Browse local doctors");
   await search;
   await expect(page.getByText("Bibwewadi, Pune")).toBeVisible();
+});
+test("shows a nearby alternative explicitly and opens the matching profile", async ({
+  page,
+}) => {
+  await page.getByRole("textbox").fill("knee pain in Bibwewadi");
+  await page.getByText("Check my words").click();
+  await expect(
+    page.getByText(
+      /No listings in Bibwewadi. Dr Neeraj Adkar is listed in Katraj/,
+    ),
+  ).toBeVisible();
+  await page.getByText("View doctor profile").click();
+  await expect(
+    page.getByText("Dr Neeraj Adkar", { exact: true }),
+  ).toBeVisible();
 });
 test("emergency words bypass directory and offer a call without dialing", async ({
   page,
