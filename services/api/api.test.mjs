@@ -73,6 +73,18 @@ test("invalid requests", async () => {
     await get("/api/providers" + suffix, 400);
   await get("/api/providers/99999999", 404);
 });
+test("GPS mode serves the pilot directory without receiving patient coordinates", async () => {
+  const rows = await get("/api/providers?area=pilot&kind=doctor");
+  assert.deepEqual([...new Set(rows.map((r) => r.area))].sort(), [0, 1]);
+  assert.ok(
+    rows.every(
+      (r) => Array.isArray(r.languages) && r.windows.length && !r.phones,
+    ),
+  );
+  const mapped = rows.filter((r) => r.latitude !== null);
+  assert.ok(mapped.length >= 9);
+  assert.ok(mapped.every((r) => Number.isFinite(r.longitude) && r.landmark));
+});
 test("API role has no access to underlying provider records", async () => {
   const { rows } = await db.query(
     "SELECT has_table_privilege(current_user,'providers','SELECT,UPDATE,INSERT,DELETE') AS direct, has_table_privilege(current_user,'public_directory','UPDATE,INSERT,DELETE') AS writes",

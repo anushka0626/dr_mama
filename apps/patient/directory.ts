@@ -17,6 +17,11 @@ export type Provider = {
   unverified: boolean;
   hospital: boolean;
   sample: boolean;
+  windows: number[][];
+  languages: string[];
+  landmark: string | null;
+  latitude: number | null;
+  longitude: number | null;
 };
 type Entry = { id: number; name: string[] };
 export type Catalog = { areas: Entry[]; specialties: Entry[] };

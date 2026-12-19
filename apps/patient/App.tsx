@@ -1,3 +1,11 @@
+import {
+  Favourite,
+  ClinicActions,
+  FilterPanel,
+  Locate,
+  DistanceLabel,
+} from "./DiscoveryControls";
+import { initialFilters, refine, type Point } from "./discovery";
 import React, { useState, useEffect } from "react";
 import {
   Linking,
@@ -19,6 +27,7 @@ import {
   MapPin,
   House,
   HeartPulse,
+  Heart,
   Microscope,
   Eye,
   ScanLine,
@@ -73,8 +82,15 @@ type Page =
   | "confirm"
   | "results"
   | "detail"
+  | "saved"
   | "size";
-const initial = { lang: 0, area: 0, scale: 1, recent: [] as number[] };
+const initial = {
+  lang: 0,
+  area: 0,
+  scale: 1,
+  saved: [] as number[],
+  recent: [] as number[],
+};
 const key = "dr-mama-ui-v1";
 export default function App() {
   return (
@@ -138,6 +154,26 @@ function Patient() {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState(0);
   const [specialty, setSpecialty] = useState(0);
+  const [origin, setOrigin] = useState<Point | null>(null);
+  const [extra, setExtra] = useState(initialFilters);
+  const [advanced, setAdvanced] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(id);
+  }, []);
+  function resetExtra() {
+    setExtra(initialFilters);
+    setAdvanced(false);
+  }
+  const count = (Object.keys(extra) as (keyof typeof extra)[]).filter(
+    (k) => extra[k] !== initialFilters[k],
+  ).length;
+  const savedList = useResource<Provider[]>(
+    page === "saved" && prefs.saved.length
+      ? "providers?ids=" + prefs.saved.join(",")
+      : null,
+  );
   const [filters, setFilters] = useState(false);
   const listY = React.useRef(0);
   const restoreY = React.useRef(0);
@@ -160,7 +196,7 @@ function Patient() {
   const resultsPage = page === "nearby" || page === "results";
   const path =
     resultsPage && selectedArea
-      ? `providers?area=${activeArea}&kind=${["all", "doctor", "hospital"][kind]}&specialty=${specialty}&q=${encodeURIComponent(query.trim())}`
+      ? `providers?area=${origin ? "pilot" : activeArea}&kind=${["all", "doctor", "hospital"][kind]}&specialty=${specialty}&q=${encodeURIComponent(query.trim())}`
       : null;
   const results = useResource<Provider[]>(path, query ? 180 : 0);
   const history = useResource<Provider[]>(
@@ -237,6 +273,7 @@ function Patient() {
     language: t("भाषा निवडा", "Language"),
     home: "Dr Mama",
     nearby: t("जवळचे", "Nearby"),
+    saved: t("आवडते", "Favourites"),
     recent: t("मागील नोंदी", "Recent activity"),
     settings: t("माझे प्रोफाइल", "My profile"),
     area: t("ठिकाण निवडा", "Choose area"),
@@ -247,6 +284,7 @@ function Patient() {
     size: t("अक्षरांचा आकार", "Text size"),
   };
   function browse(type = 0, term = "") {
+    resetExtra();
     setQuery(term);
     setFilters(false);
     setKind(type);
@@ -277,8 +315,9 @@ function Patient() {
     >
       <MapPin size={20} color={teal} />
       <Label size={16}>
-        {selectedArea?.[lang]}
-        {t(", पुणे", ", Pune")}
+        {origin
+          ? t("माझ्या जवळ • दोन्ही परिसर", "Near me · Both areas")
+          : selectedArea?.[lang] + t(", पुणे", ", Pune")}
       </Label>
       <ChevronDown size={18} color={teal} />
     </Pressable>
@@ -318,77 +357,108 @@ function Patient() {
     "नमुना माहिती • प्रत्यक्ष सेवा उपलब्ध नाही",
     "Sample listings • Demo only",
   );
+  function heart(d: Provider) {
+    const saved = prefs.saved.includes(d.id);
+    return (
+      <Favourite
+        name={d.name[lang]}
+        saved={saved}
+        toggle={() =>
+          change({
+            saved: saved
+              ? prefs.saved.filter((x) => x !== d.id)
+              : [d.id, ...prefs.saved],
+          })
+        }
+      />
+    );
+  }
   function cards(items: Provider[]) {
     return items.map((d) => {
       return (
-        <Pressable
-          key={d.id}
-          accessibilityRole="button"
-          onPress={() => open(d.id)}
-          style={({ pressed }) => [s.card, { opacity: pressed ? 0.7 : 1 }]}
-        >
+        <View key={d.id} style={s.card}>
           <View style={s.row}>
-            <SpecialtyIcon index={d.specialty} />
-            <View style={s.fill}>
-              <Label left bold size={19}>
-                {d.name[lang]}
-              </Label>
-              <Label size={16} left>
-                {specialties[d.specialty][lang]}
-              </Label>
-            </View>
-            <ChevronRight color={teal} />
+            <Pressable
+              style={s.fill}
+              accessibilityRole="button"
+              onPress={() => open(d.id)}
+            >
+              <View style={s.row}>
+                <SpecialtyIcon index={d.specialty} />
+                <View style={s.fill}>
+                  <Label left bold size={19}>
+                    {d.name[lang]}
+                  </Label>
+                  <Label size={16} left>
+                    {specialties[d.specialty][lang]}
+                  </Label>
+                </View>
+              </View>
+            </Pressable>
+            {heart(d)}
           </View>
-          <View
-            style={[
-              s.row,
-              {
-                borderTopWidth: 1,
-                borderColor: sage,
-                paddingTop: 10,
-                justifyContent: "space-between",
-                flexWrap: "wrap",
-              },
-            ]}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("तपशील", "Details") + " " + d.name[lang]}
+            onPress={() => open(d.id)}
+            style={{ gap: 8 }}
           >
-            {d.address && (
-              <View
-                style={[s.row, { justifyContent: "flex-start", width: "100%" }]}
-              >
-                <MapPin size={18} color={teal} />
-                <Label left size={16}>
-                  {d.address.split(",")[0]}
-                </Label>
-              </View>
-            )}
-            {d.unverified ? (
-              <Label size={15} color={muted}>
-                {t("पडताळणी बाकी", "Unverified")}
-              </Label>
-            ) : (
-              <View style={[s.row, { gap: 5 }]}>
-                <Clock size={17} color={muted} />
+            <DistanceLabel item={d} origin={origin} />
+            <View
+              style={[
+                s.row,
+                {
+                  borderTopWidth: 1,
+                  borderColor: sage,
+                  paddingTop: 10,
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                },
+              ]}
+            >
+              {d.address &&
+                (!origin || d.landmark !== d.address.split(",")[0]) && (
+                  <View
+                    style={[
+                      s.row,
+                      { justifyContent: "flex-start", width: "100%" },
+                    ]}
+                  >
+                    <MapPin size={18} color={teal} />
+                    <Label left size={16}>
+                      {d.address.split(",")[0]}
+                    </Label>
+                  </View>
+                )}
+              {d.unverified ? (
                 <Label size={15} color={muted}>
-                  {d.hours}
+                  {t("पडताळणी बाकी", "Unverified")}
                 </Label>
-              </View>
+              ) : (
+                <View style={[s.row, { gap: 5 }]}>
+                  <Clock size={17} color={muted} />
+                  <Label size={15} color={muted}>
+                    {d.hours}
+                  </Label>
+                </View>
+              )}
+              {(d.fee ?? d.demo_fee) != null && (
+                <Label size={17} bold color={teal}>
+                  {d.fee === null ? t("नमुना ", "Demo ") : ""}₹
+                  {d.fee ?? d.demo_fee}
+                </Label>
+              )}
+            </View>
+            {d.sample && items.some((other) => !other.sample) && (
+              <Label size={15}>{t("नमुना माहिती", "Sample listing")}</Label>
             )}
-            {(d.fee ?? d.demo_fee) != null && (
-              <Label size={17} bold color={teal}>
-                {d.fee === null ? t("नमुना ", "Demo ") : ""}₹
-                {d.fee ?? d.demo_fee}
+            {(page === "recent" || page === "saved" || origin !== null) && (
+              <Label left color={muted} size={15}>
+                {areas[d.area][lang]}
               </Label>
             )}
-          </View>
-          {d.sample && items.some((other) => !other.sample) && (
-            <Label size={15}>{t("नमुना माहिती", "Sample listing")}</Label>
-          )}
-          {page === "recent" && (
-            <Label left color={muted} size={15}>
-              {areas[d.area][lang]}
-            </Label>
-          )}
-        </Pressable>
+          </Pressable>
+        </View>
       );
     });
   }
@@ -525,13 +595,22 @@ function Patient() {
                 {t("पुण्यातील परिसर निवडा", "Choose your area in Pune")}
               </Label>
             </View>
+            <Locate
+              choose={(point) => {
+                setOrigin(point);
+                setExtra({ ...extra, sort: "nearest" });
+                back();
+              }}
+            />
             {areas.map((a, i) => (
               <Button
                 key={i}
                 title={a[lang]}
-                selected={activeArea === i}
-                outline={activeArea !== i}
+                selected={!origin && activeArea === i}
+                outline={!!origin || activeArea !== i}
                 onPress={() => {
+                  setOrigin(null);
+                  setExtra({ ...extra, radius: 0 });
                   change({ area: i });
                   back();
                 }}
@@ -611,7 +690,8 @@ function Patient() {
         );
       case "nearby":
       case "results": {
-        const items = results.data;
+        const items =
+          results.data && refine(results.data, extra, origin, prefs.saved, now);
         return (
           <>
             {location}
@@ -717,6 +797,35 @@ function Patient() {
                 )}
               </View>
             )}
+            <Button
+              small
+              outline
+              icon={SlidersHorizontal}
+              title={
+                t("अधिक पर्याय", "Filters") + (count ? " (" + count + ")" : "")
+              }
+              onPress={() => {
+                setAdvanced(!advanced);
+                setFilters(false);
+              }}
+            />
+            {advanced && (
+              <FilterPanel
+                gps={!!origin}
+                onLocate={() => go("area")}
+                value={extra}
+                onChange={setExtra}
+                done={() => setAdvanced(false)}
+              />
+            )}
+            {origin && (
+              <Label size={15} color={muted}>
+                {t(
+                  "दिलेल्या ठिकाणापर्यंतचे अंदाजे सरळ अंतर",
+                  "Approximate straight-line distance to each named landmark",
+                )}
+              </Label>
+            )}
             {!items ? (
               pending(results)
             ) : (
@@ -748,6 +857,7 @@ function Patient() {
                       outline
                       title={t("सर्व दाखवा", "Show all")}
                       onPress={() => {
+                        resetExtra();
                         setQuery("");
                         setKind(0);
                         setSpecialty(0);
@@ -766,11 +876,20 @@ function Patient() {
         return (
           <>
             <View style={[s.center, { paddingVertical: 12 }]}>
-              <SpecialtyIcon index={d.specialty} large />
+              <View
+                style={[
+                  s.row,
+                  { width: "100%", justifyContent: "space-between" },
+                ]}
+              >
+                <View style={s.icon} />
+                <SpecialtyIcon index={d.specialty} large />
+                {heart(d)}
+              </View>
               <Label bold size={25}>
                 {d.name[lang]}
               </Label>
-              <Label>
+              <Label color={teal}>
                 {[specialties[d.specialty][lang], d.degree]
                   .filter(Boolean)
                   .join(" • ")}
@@ -779,13 +898,27 @@ function Patient() {
             <View style={s.card}>
               <View style={[s.row, { justifyContent: "flex-start" }]}>
                 <MapPin color={teal} />
-                <Label left>
-                  {d.address ?? areas[d.area][lang] + t(", पुणे", ", Pune")}
-                </Label>
+                <View style={s.fill}>
+                  <Label left bold>
+                    {d.address?.split(",")[0] ?? areas[d.area][lang]}
+                  </Label>
+                  <Label size={16} left color={muted}>
+                    {d.address?.split(",").slice(1).join(",").trim() ||
+                      t("पुणे", "Pune")}
+                  </Label>
+                  <DistanceLabel item={d} origin={origin} />
+                </View>
               </View>
               <View style={[s.row, { justifyContent: "flex-start" }]}>
                 <Clock color={teal} />
-                <Label left>{d.hours}</Label>
+                <View style={s.fill}>
+                  <Label left bold>
+                    {t("नोंदवलेली वेळ", "Listed hours")}
+                  </Label>
+                  <Label left size={16} color={muted}>
+                    {d.hours}
+                  </Label>
+                </View>
               </View>
               <View style={[s.row, { justifyContent: "flex-start" }]}>
                 <IndianRupee color={teal} />
@@ -800,17 +933,21 @@ function Patient() {
                 </Label>
               </View>
             </View>
-            <View style={s.note}>
-              <Label size={16}>
-                {d.unverified
-                  ? t(
-                      "पडताळणी बाकी. जाण्यापूर्वी पत्ता आणि वेळ तपासा.",
-                      "Unverified listing. Confirm the address and hours before visiting.",
-                    )
-                  : !d.sample
+            {!!d.languages.length && (
+              <Label size={15} color={muted}>
+                {t("भाषा • ", "Languages · ")}
+                {d.languages.length
+                  ? d.languages.join(", ")
+                  : t("माहिती उपलब्ध नाही", "Not listed")}
+              </Label>
+            )}
+            {(d.unverified || d.sample) && (
+              <View style={s.note}>
+                <Label size={16}>
+                  {d.unverified
                     ? t(
-                        "संपर्क सेवा अद्याप उपलब्ध नाही",
-                        "Contact options are not available yet",
+                        "पडताळणी बाकी. जाण्यापूर्वी पत्ता आणि वेळ तपासा.",
+                        "Unverified listing. Confirm the address and hours before visiting.",
                       )
                     : notice
                       ? t(
@@ -818,9 +955,10 @@ function Patient() {
                           "Calls, directions and sharing are unavailable for sample listings.",
                         )
                       : sample}
-              </Label>
-            </View>
-            {d.unverified ? (
+                </Label>
+              </View>
+            )}
+            {!d.sample ? (
               <>
                 {d.phones?.map((phone, i) => {
                   const dial =
@@ -853,6 +991,10 @@ function Patient() {
                     </View>
                   );
                 })}
+                <ClinicActions
+                  item={d}
+                  specialty={specialties[d.specialty][lang]}
+                />
                 {notice && (
                   <Label>
                     {t(
@@ -900,6 +1042,25 @@ function Patient() {
           </>
         );
       }
+      case "saved":
+        if (prefs.saved.length && !savedList.data) return pending(savedList);
+        return savedList.data?.length ? (
+          <>{cards(savedList.data)}</>
+        ) : (
+          <View style={[s.fill, s.center]}>
+            <Heart color={teal} size={52} />
+            <Label>
+              {t(
+                "आवडते डॉक्टर जतन करण्यासाठी हृदयावर टॅप करा.",
+                "Tap the heart on a listing to save it here.",
+              )}
+            </Label>
+            <Button
+              title={t("डॉक्टर शोधा", "Find doctors")}
+              onPress={() => browse(1)}
+            />
+          </View>
+        );
       case "recent":
         if (recent.length && !history.data) return pending(history);
         return history.data?.length ? (
@@ -958,6 +1119,7 @@ function Patient() {
                 () => go("area"),
                 selectedArea?.[lang],
               )}
+              {row(Heart, titles.saved, () => go("saved"))}
               {row(History, t("मागील नोंदी", "Recent activity"), () =>
                 go("recent"),
               )}
@@ -1067,6 +1229,20 @@ function Patient() {
                     {titles[page]}
                   </Label>
                 </View>
+                {["home", "nearby", "results", "recent"].includes(page) && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={titles.saved}
+                    style={s.icon}
+                    onPress={() => go("saved")}
+                  >
+                    <Heart
+                      color="white"
+                      size={25}
+                      fill={prefs.saved.length ? "white" : "transparent"}
+                    />
+                  </Pressable>
+                )}
                 {stack.length === 1 && (
                   <Pressable
                     accessibilityRole="button"
@@ -1095,7 +1271,7 @@ function Patient() {
                   if (
                     node &&
                     restoreY.current &&
-                    ["results", "nearby", "recent"].includes(page)
+                    ["results", "nearby", "recent", "saved"].includes(page)
                   ) {
                     const y = restoreY.current;
                     restoreY.current = 0;
@@ -1106,7 +1282,7 @@ function Patient() {
                 }}
                 scrollEventThrottle={32}
                 onScroll={(e) => {
-                  if (["results", "nearby", "recent"].includes(page))
+                  if (["results", "nearby", "recent", "saved"].includes(page))
                     listY.current = e.nativeEvent.contentOffset.y;
                 }}
                 onLayout={() => {
@@ -1160,6 +1336,7 @@ function Patient() {
                       ]}
                       onPress={() => {
                         setFilters(false);
+                        resetExtra();
                         setQuery("");
                         setKind(0);
                         setSpecialty(0);

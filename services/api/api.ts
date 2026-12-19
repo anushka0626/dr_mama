@@ -14,7 +14,7 @@ app.use((_req, res, next) => {
   next();
 });
 const columns =
-  "id, ARRAY[name_mr,name_en] AS name, area,specialty,degree,hours,fee,demo_fee,hospital,sample,address,source_file,source_page,unverified";
+  "id, ARRAY[name_mr,name_en] AS name, area,specialty,degree,hours,fee,demo_fee,hospital,sample,address,source_file,source_page,unverified,languages,windows,landmark,latitude,longitude";
 const validId = (v: unknown): v is string =>
   typeof v === "string" && /^(0|[1-9]\d{0,8})$/.test(v);
 
@@ -40,7 +40,7 @@ app.get("/api/providers", async (req, res) => {
     const values = typeof ids === "string" ? ids.split(",") : [];
     if (
       !values.length ||
-      values.length > 10 ||
+      values.length > 100 ||
       !values.every(validId) ||
       Object.keys(req.query).length !== 1
     ) {
@@ -50,14 +50,14 @@ app.get("/api/providers", async (req, res) => {
     const result = await db.query(
       "SELECT " +
         columns +
-        " FROM directory_prices WHERE id=ANY($1::int[]) ORDER BY array_position($1::int[],id)",
+        " FROM discovery WHERE id=ANY($1::int[]) ORDER BY array_position($1::int[],id)",
       [values],
     );
     res.json(result.rows);
     return;
   }
   if (
-    !validId(area) ||
+    (area !== "pilot" && !validId(area)) ||
     !validId(specialty) ||
     typeof q !== "string" ||
     q.length > 120 ||
@@ -69,12 +69,12 @@ app.get("/api/providers", async (req, res) => {
   }
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const result = await db.query(
-    `SELECT ${columns} FROM directory_prices
- WHERE area=$1 AND ($2::int=0 OR specialty=$2)
+    `SELECT ${columns} FROM discovery
+ WHERE (($1::int IS NULL AND area IN(0,1)) OR area=$1) AND ($2::int=0 OR specialty=$2)
  AND ($3::text='all' OR hospital=($3='hospital'))
  AND NOT EXISTS (SELECT FROM unnest($4::text[]) AS word WHERE strpos(terms,word)=0)
  ORDER BY sample,id`,
-    [area, specialty, kind, words],
+    [area === "pilot" ? null : area, specialty, kind, words],
   );
   res.json(result.rows);
 });
@@ -84,7 +84,7 @@ app.get("/api/providers/:id", async (req, res) => {
     return;
   }
   const { rows } = await db.query(
-    "SELECT " + columns + ", phones FROM directory_details WHERE id=$1",
+    "SELECT " + columns + ", phones FROM discovery WHERE id=$1",
     [req.params.id],
   );
   if (!rows.length) {

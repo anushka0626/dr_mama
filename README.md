@@ -21,6 +21,16 @@ npm.cmd run web
 
 After initial installation skip both npm ci commands. Visit [the preview](http://localhost:8094) and [API health](http://127.0.0.1:4100/health). Both servers are local. Stop the foreground servers with Ctrl+C and run `docker compose stop db` at the root to pause PostgreSQL. The volume retains records.
 
+## Patient discovery
+
+Run `npm run migrate` in services/api and restart the API after updating. Install the updated patient dependencies with `npm ci` in apps/patient. The location picker supports manual selection or a one-time foreground GPS fix. GPS selects both pilot areas using `area=pilot`. Coordinates stay in app memory. Select a manual area to clear them. Favourites are saved per listing on this device.
+
+Distances are straight-line estimates to named landmarks. The sources for the nine mapped listings are recorded in migration 005 and facilities.geo_source. OpenStreetMap-based landmarks via Mapcarta are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Listings without coordinates sort last in nearest mode and are omitted by a radius filter. Google Maps search and directions use the full clinic address. WhatsApp and system sharing let users review clinic details before sending.
+
+Hours are historical time windows in Pune local time. Where meridiems were omitted, the migration interprets 10 to 2.30pm as morning to afternoon, and 5.30 to 8.30pm as evening. No working days, live availability or spoken languages were supplied. Languages are stored as codes such as mr, hi and en on providers. Unlisted languages never match an explicit language filter.
+
+In apps/patient run `node --experimental-strip-types --test discovery.test.mjs` for the filter and distance checks.
+
 ## Directory API
 
 - GET /api/catalog returns bilingual areas and specialties.
