@@ -17,7 +17,7 @@ const host = web
     ? "10.0.2.2"
     : "127.0.0.1";
 const base = process.env.EXPO_PUBLIC_API_URL || `http://${host}:4100`;
-async function request<T extends Reply>(
+export async function request<T extends Reply>(
   path: string,
   method: string,
   body?: object,

@@ -39,6 +39,18 @@ Only the name and relationship are required. Date of birth, gender, blood group,
 
 Migration 007 creates profiles for existing accounts and adds a trigger for future registrations. The family routes require a valid session and matching X-Account-Id header. GET and POST use /api/auth/family. PUT and DELETE target /api/auth/family/{id}. POST /api/auth/family/{id}/activate changes the selection. Account deletion cascades to profiles. Discovery favourites and recent listings stay at the account level. Appointments, prescriptions and reminders will use the selected profile in later phases.
 
+## Demo appointments
+
+Open a doctor's profile → **Book appointment**. Guests may pick a time before signing in. After sign-in, choose the patient and review the clinic and time before confirming. **My appointments** is available from the home calendar icon or Settings. It shows upcoming, past and cancelled visits for the whole account. Rescheduling keeps the clinic and patient. Cancelling or moving a visit releases its old slot. Removing a family member requires cancelling their upcoming appointments first. Deleting a profile or account removes its appointment history.
+
+Migration 008 creates local schedules for the 17 imported clinic listings. This is a simulation with no clinic integration, SMS, billing or teleconsultation. The PDF does not establish working days or availability. The demo assumes Monday–Saturday, one appointment per 15-minute interval, and a rolling 14-day window including today in Asia/Kolkata. The UI shows only dates and times still available. Past means the scheduled start has passed, without implying a completed consultation.
+
+The weekly rows in `clinic_schedule` use ISO weekday numbers (1 Monday through 7 Sunday) and minutes since midnight. A listing can have multiple windows in a day. Add a listing ID and local date to `clinic_closures` to block new slots on a holiday. Changes to schedules do not cancel existing appointments. PostgreSQL enforces one active reservation per doctor and per patient at a given time, including doctors with multiple clinics.
+
+- GET `/api/providers/:id/slots` returns available UTC timestamps and the slot duration. No patient identities are exposed.
+- GET and POST `/api/auth/appointments` list and create bookings. POST takes listing, member and start from the selected slot.
+- POST `/api/auth/appointments/:id/reschedule` takes start and revision. POST `/api/auth/appointments/:id/cancel` takes revision. Stale changes or slot conflicts return 409. The authenticated routes use the same session and account header as family profiles.
+
 ## Patient discovery
 
 Run `npm run migrate` in services/api and restart the API after updating. Install the updated patient dependencies with `npm ci` in apps/patient. The location picker supports manual selection or a one-time foreground GPS fix. GPS selects both pilot areas using `area=pilot`. Coordinates stay in app memory. Select a manual area to clear them. Favourites are saved per listing on this device.

@@ -260,6 +260,10 @@ export function MemberForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const errors: Record<string, string> = {
+    appointments: t(
+      "आधी या सदस्याच्या आगामी भेटी रद्द करा.",
+      "Cancel this member’s upcoming appointments first.",
+    ),
     name: t(
       "किमान दोन अक्षरांचे नाव लिहा.",
       "Enter a name with at least two characters.",
@@ -449,7 +453,10 @@ export function MemberForm({
           {member.name}
         </Label>
         <Label>
-          {t("हे प्रोफाइल कायमचे हटवायचे का?", "Permanently remove this profile?")}
+          {t(
+            "हे प्रोफाइल व त्याच्या भेटींचा इतिहास कायमचा हटवायचा का?",
+            "Permanently remove this profile and its appointment history?",
+          )}
         </Label>
         {member.active && (
           <Label>

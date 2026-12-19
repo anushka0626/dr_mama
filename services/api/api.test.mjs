@@ -295,3 +295,136 @@ test("family profiles are account-scoped and active patient falls back to self",
     0,
   );
 });
+async function visit(account, body, path = "", method = "POST") {
+  const response = await fetch(
+    "http://127.0.0.1:" +
+      server.address().port +
+      "/api/auth/appointments" +
+      path,
+    {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Patient-Client": "native",
+        "X-Account-Id": account.patient.id,
+        Authorization: "Bearer " + account.token,
+      },
+      body: JSON.stringify(body),
+    },
+  );
+  return { status: response.status, ...(await response.json()) };
+}
+test("only scheduled IST windows are bookable and patient ownership is checked", async (t) => {
+  const a = await createDemo(t, "Appointment Owner"),
+    b = await createDemo(t, "Other Owner");
+  const [self] = await family(a);
+  const { slots, duration } = await get("/api/providers/10/slots");
+  assert.equal(duration, 15);
+  assert.ok(slots.length);
+  assert.ok(
+    slots.every((s) => {
+      const d = new Date(Date.parse(s) + 330 * 60000);
+      return (
+        d.getUTCDay() !== 0 &&
+        d.getUTCHours() === 11 &&
+        d.getUTCMinutes() % 15 === 0
+      );
+    }),
+  );
+  assert.deepEqual((await get("/api/providers/2/slots")).slots, []);
+  const payload = { member: self.id, listing: 10, start: slots.at(-1) };
+  assert.equal((await visit(b, payload)).status, 404);
+  assert.equal(
+    (await visit(a, { ...payload, start: "2020-01-01T00:00:00.000Z" })).status,
+    409,
+  );
+  assert.equal(
+    (
+      await visit(a, {
+        ...payload,
+        start: new Date(Date.parse(payload.start) + 60000).toISOString(),
+      })
+    ).status,
+    409,
+  );
+  assert.equal((await visit(a, { ...payload, listing: 2 })).status, 409);
+  assert.equal((await visit({ ...a, token: "invalid" }, payload)).status, 401);
+});
+test("concurrent slot requests, conflict rollback, cancellation and rescheduling", async (t) => {
+  const accounts = await Promise.all([
+    createDemo(t, "Demo Booking A"),
+    createDemo(t, "Demo Booking B"),
+  ]);
+  const profiles = await Promise.all(
+    accounts.map(async (a) => (await family(a))[0]),
+  );
+  const { slots } = await get("/api/providers/10/slots");
+  const [start, next, later] = slots.slice(-3);
+  const attempts = await Promise.all(
+    accounts.map((a, i) =>
+      visit(a, { listing: 10, start, member: profiles[i].id }),
+    ),
+  );
+  const winner = attempts.findIndex((r) => r.status === 201);
+  assert.deepEqual(attempts.map((r) => r.status).sort(), [201, 409]);
+  const a = accounts[winner],
+    b = accounts[1 - winner],
+    first = attempts[winner].appointment;
+  const path = "/" + first.id;
+  assert.equal((await visit(b, { revision: 1 }, path + "/cancel")).status, 404);
+  assert.equal(
+    (await visit(b, { revision: 1, start: next }, path + "/reschedule")).status,
+    404,
+  );
+  assert.equal((await visit(b, undefined, "", "GET")).appointments.length, 0);
+  assert.ok(!(await get("/api/providers/10/slots")).slots.includes(start));
+  const other = await visit(b, {
+    listing: 10,
+    start: next,
+    member: profiles[1 - winner].id,
+  });
+  assert.equal(other.status, 201);
+  assert.equal(
+    (await visit(a, { revision: 1, start: next }, path + "/reschedule")).status,
+    409,
+  );
+  assert.equal(
+    (await visit(a, undefined, "", "GET")).appointments[0].starts_at,
+    start,
+  );
+  const moved = await visit(
+    a,
+    { revision: 1, start: later },
+    path + "/reschedule",
+  );
+  assert.equal(moved.appointment.starts_at, later);
+  assert.ok((await get("/api/providers/10/slots")).slots.includes(start));
+  assert.equal((await visit(a, { revision: 1 }, path + "/cancel")).status, 409);
+  assert.equal(
+    (await visit(a, { revision: 2 }, path + "/cancel")).appointment.status,
+    "cancelled",
+  );
+  assert.equal(
+    (await visit(a, { revision: 3, start }, path + "/reschedule")).status,
+    409,
+  );
+  assert.ok((await get("/api/providers/10/slots")).slots.includes(later));
+});
+test("dependents cannot double book or be removed until upcoming visits are cancelled", async (t) => {
+  const account = await createDemo(t, "Family Demo");
+  const [, child] = await family(account, "", "POST", {
+    name: "Demo Child",
+    relation: "child",
+  });
+  const start = (await get("/api/providers/10/slots")).slots.at(-1);
+  const payload = { member: child.id, listing: 10, start };
+  const { appointment } = await visit(account, payload);
+  assert.equal(appointment.member, "Demo Child");
+  assert.equal(
+    (await visit(account, { ...payload, listing: 16 })).error,
+    "overlap",
+  );
+  await family(account, "/" + child.id, "DELETE", undefined, 409);
+  await visit(account, { revision: 1 }, "/" + appointment.id + "/cancel");
+  await family(account, "/" + child.id, "DELETE");
+});

@@ -1,3 +1,11 @@
+import {
+  ChooseSlot,
+  ReviewVisit,
+  Visits,
+  Receipt,
+  type Draft,
+  type Visit,
+} from "./Appointments";
 import { Avatar, FamilyList, MemberForm, PatientChip } from "./Family";
 import { familyRequest, type Member } from "./account";
 import AccountScreen from "./AccountScreen";
@@ -27,6 +35,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import Storage from "@react-native-async-storage/async-storage";
 import { useFonts } from "expo-font";
 import {
+  CalendarDays,
   ArrowLeft,
   ArrowRight,
   MapPin,
@@ -83,6 +92,10 @@ type Page =
   | "recent"
   | "family"
   | "member"
+  | "booking"
+  | "review"
+  | "visits"
+  | "receipt"
   | "account"
   | "settings"
   | "area"
@@ -192,6 +205,8 @@ function Patient() {
   const [filters, setFilters] = useState(false);
   const listY = React.useRef(0);
   const restoreY = React.useRef(0);
+  const [booking, setBooking] = useState<Draft | null>(null);
+  const [receipt, setReceipt] = useState<Visit | null>(null);
   const [current, setCurrent] = useState(0);
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState(false);
@@ -274,7 +289,12 @@ function Patient() {
     resetExtra();
     setSpecialty(0);
     setKind(0);
-    setStack(["home", "settings"]);
+    const resume = !!next && stack[stack.length - 2] === "booking";
+    if (!resume) {
+      setBooking(null);
+      setReceipt(null);
+    }
+    setStack(resume ? stack.slice(0, -1) : ["home", "settings"]);
     await Storage.setItem(nextKey, JSON.stringify(updated)).catch(() =>
       setStorageError(true),
     );
@@ -348,6 +368,12 @@ function Patient() {
     };
   }, [owner, refresh]);
   const titles: Record<Page, string> = {
+    booking: booking?.previous
+      ? t("वेळ बदला", "Reschedule")
+      : t("भेट ठरवा", "Book appointment"),
+    visits: t("माझ्या भेटी", "My appointments"),
+    review: t("भेट तपासा", "Review appointment"),
+    receipt: t("भेटीचा तपशील", "Appointment details"),
     family: t("माझे कुटुंब", "Family profiles"),
     member: editing?.id
       ? t("प्रोफाइल बदला", "Edit profile")
@@ -1048,6 +1074,22 @@ function Patient() {
                 </Label>
               </View>
             )}
+            {!d.sample && !d.hospital && (
+              <Button
+                icon={CalendarDays}
+                title={t("भेट ठरवा", "Book appointment")}
+                onPress={() => {
+                  setBooking({
+                    listing_id: d.id,
+                    doctor: d.name,
+                    address: d.address ?? areas[d.area][lang],
+                    start: "",
+                    memberId: "",
+                  });
+                  go("booking");
+                }}
+              />
+            )}
             {!d.sample ? (
               <>
                 {d.phones?.map((phone, i) => {
@@ -1181,6 +1223,66 @@ function Patient() {
             />
           </View>
         );
+      case "booking":
+        return (
+          booking && (
+            <ChooseSlot
+              draft={booking}
+              members={members}
+              owner={owner}
+              change={setBooking}
+              review={() => go("review")}
+              login={() => go("account")}
+              failed={familyError}
+              retryFamily={() => setRefresh((n) => n + 1)}
+            />
+          )
+        );
+      case "review":
+        return (
+          owner &&
+          booking && (
+            <ReviewVisit
+              owner={owner}
+              expired={() => void switchAccount(null)}
+              draft={booking}
+              member={members.find((m) => m.id === booking.memberId)}
+              back={back}
+              visits={() => setStack(["home", "visits"])}
+              done={(v) => {
+                setReceipt(v);
+                setStack(["home", "visits", "receipt"]);
+              }}
+            />
+          )
+        );
+      case "receipt":
+        return (
+          receipt && (
+            <Receipt visit={receipt} moved={!!booking?.previous} open={back} />
+          )
+        );
+      case "visits":
+        return (
+          owner && (
+            <Visits
+              owner={owner}
+              expired={() => void switchAccount(null)}
+              browse={() => browse(1)}
+              move={(v) => {
+                setBooking({
+                  listing_id: v.listing_id,
+                  doctor: v.doctor,
+                  address: v.address,
+                  previous: v,
+                  start: "",
+                  memberId: v.member_id,
+                });
+                go("booking");
+              }}
+            />
+          )
+        );
       case "family":
         return (
           patient && (
@@ -1243,7 +1345,16 @@ function Patient() {
                     {t("रुग्ण • ", "Patient · ") + activeMember.name}
                   </Label>
                 )}
-                <Button title={titles.family} onPress={() => go("family")} />
+                <Button
+                  icon={CalendarDays}
+                  title={titles.visits}
+                  onPress={() => go("visits")}
+                />
+                <Button
+                  outline
+                  title={titles.family}
+                  onPress={() => go("family")}
+                />
               </>
             )}
             <Button
@@ -1393,6 +1504,16 @@ function Patient() {
                       size={25}
                       fill={prefs.saved.length ? "white" : "transparent"}
                     />
+                  </Pressable>
+                )}
+                {patient && page === "home" && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={titles.visits}
+                    style={s.icon}
+                    onPress={() => go("visits")}
+                  >
+                    <CalendarDays color="white" size={25} />
                   </Pressable>
                 )}
                 {stack.length === 1 && (

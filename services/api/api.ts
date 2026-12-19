@@ -85,6 +85,15 @@ app.get("/api/providers", async (req, res) => {
   );
   res.json(result.rows);
 });
+app.get("/api/providers/:id/slots", async (req, res) => {
+  if (!validId(req.params.id))
+    return res.status(400).json({ error: "invalid" });
+  const { rows } = await db.query(
+    "SELECT starts_at FROM demo_slots WHERE listing_id=$1 ORDER BY starts_at",
+    [req.params.id],
+  );
+  return res.json({ duration: 15, slots: rows.map((r) => r.starts_at) });
+});
 app.get("/api/providers/:id", async (req, res) => {
   if (!validId(req.params.id)) {
     res.status(400).json({ error: "Invalid ID" });

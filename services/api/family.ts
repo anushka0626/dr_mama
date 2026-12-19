@@ -103,6 +103,11 @@ export function familyRouter(
         );
         if (!result.rowCount) return fail(404, "missing");
       } else if (!activate && req.method === "DELETE" && id) {
+        const upcoming = await client.query(
+          "SELECT 1 FROM patient_access.appointments WHERE account_id=$1 AND member_id=$2 AND cancelled_at IS NULL AND starts_at>now() LIMIT 1",
+          [owner, id],
+        );
+        if (upcoming.rowCount) return fail(409, "appointments");
         const result = await client.query(
           "DELETE FROM patient_access.profiles WHERE account_id=$1 AND id=$2 AND relation<>'self'",
           [owner, id],
