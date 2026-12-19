@@ -454,8 +454,8 @@ export function MemberForm({
         </Label>
         <Label>
           {t(
-            "हे प्रोफाइल व त्याच्या भेटींचा इतिहास कायमचा हटवायचा का?",
-            "Permanently remove this profile and its appointment history?",
+              "हे प्रोफाइल, भेटी, प्रिस्क्रिप्शन व आठवणी कायमच्या हटवायच्या का?",
+              "Permanently remove this profile, visits, health records, prescriptions and reminders?",
           )}
         </Label>
         {member.active && (

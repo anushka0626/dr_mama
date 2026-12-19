@@ -428,3 +428,98 @@ test("dependents cannot double book or be removed until upcoming visits are canc
   await visit(account, { revision: 1 }, "/" + appointment.id + "/cancel");
   await family(account, "/" + child.id, "DELETE");
 });
+async function care(
+  account,
+  member,
+  path = "",
+  method = "GET",
+  body = undefined,
+  status = 200,
+) {
+  const res = await fetch(
+    "http://127.0.0.1:" +
+      server.address().port +
+      "/api/auth/care/" +
+      member +
+      path,
+    {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Patient-Client": "native",
+        "X-Account-Id": account.patient.id,
+        Authorization: "Bearer " + account.token,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    },
+  );
+  const result = await res.json();
+  assert.equal(
+    res.status,
+    status,
+    method + " " + path + " " + (result.error ?? ""),
+  );
+  return result;
+}
+test("prescriptions, patient boundaries and reminder schedules", async (t) => {
+  const a = await createDemo(t, "Demo History A"),
+    b = await createDemo(t, "Demo History B");
+  const [self, child] = await family(a, "", "POST", {
+    name: "Demo Child",
+    relation: "child",
+  });
+  const m = self.id;
+  const file = {
+    visited: "2020-01-01",
+    doctor: "Demo clinic",
+    notes: "Mock file",
+    mime: "application/pdf",
+    data: Buffer.from("%PDF-1.4\n%%EOF").toString("base64"),
+  };
+  await care(a, m, "/records", "POST", { ...file, data: "AAAA" }, 400);
+  await care(a, m, "/records", "POST", { ...file, visited: "2026-02-30" }, 400);
+  const record = await care(a, m, "/records", "POST", file);
+  const path = "/records/" + record.id;
+  assert.equal((await care(a, m, path)).data, file.data);
+  assert.ok(!("data" in (await care(a, m)).records[0]));
+  assert.deepEqual((await care(a, child.id)).records, []);
+  await care(a, child.id, path, "GET", undefined, 404);
+  await care(b, m, path, "GET", undefined, 404);
+  await care(b, m, path, "DELETE", undefined, 404);
+  const starts = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  const plan = {
+    title: "Demo",
+    starts,
+    days: 2,
+    times: ["08:15", "20:45"],
+    kind: "medicine",
+    record_id: record.id,
+  };
+  await care(a, child.id, "/plans", "POST", plan, 404);
+  await care(a, m, "/plans", "POST", { ...plan, times: ["25:00"] }, 400);
+  await care(a, m, "/plans", "POST", { ...plan, days: 0 }, 400);
+  const { id } = await care(a, m, "/plans", "POST", plan);
+  const first = (await care(a, m)).plans[0];
+  assert.equal(first.events.length, 4);
+  assert.equal(
+    Date.parse(first.events[0].due),
+    Date.parse(starts + "T08:15:00+05:30"),
+  );
+  const event = "/events/" + first.events[0].id;
+  await care(a, child.id, event, "PUT", { state: "done" }, 404);
+  await care(a, m, event, "PUT", { state: "done" });
+  assert.equal((await care(a, "alerts")).alerts.length, 3);
+  await care(a, m, event, "PUT", { state: "pending" });
+  await care(a, m, "/plans", "POST", {
+    ...plan,
+    kind: "followup",
+    times: ["14:30"],
+    days: 1,
+  });
+  assert.equal((await care(a, "alerts")).alerts.length, 5);
+  await care(a, m, path, "DELETE");
+  assert.equal((await care(a, m)).plans[0].record_id, null);
+  await care(a, m, "/plans/" + id, "DELETE");
+  assert.equal((await care(a, "alerts")).alerts.length, 1);
+  assert.equal((await care(b, "alerts")).alerts.length, 0);
+});

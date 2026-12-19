@@ -208,8 +208,8 @@ export default function AccountScreen({
           <>
             <Label>
               {t(
-                "खाते, कुटुंबाची प्रोफाइल, सर्व भेटी आणि या उपकरणावरील नोंदी कायमच्या काढायच्या का?",
-                "Permanently delete this demo account, all family profiles, appointments and saved activity on this device?",
+                  "खाते, कुटुंबाची प्रोफाइल, भेटी, आरोग्य नोंदी, प्रिस्क्रिप्शन आणि आठवणी कायमच्या हटवायच्या का?",
+                  "Permanently delete this demo account, family profiles, visits, health records, prescriptions, reminders and saved activity on this device?",
               )}
             </Label>
             <Button

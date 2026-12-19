@@ -25,6 +25,7 @@ export type Visit = Clinic & {
   status: "upcoming" | "past" | "cancelled";
 };
 export type Draft = Clinic & {
+  requested?: string;
   previous?: Visit;
   start: string;
   memberId: string;
@@ -163,7 +164,9 @@ export function ChooseSlot({
     slots: string[];
     duration: number;
   }>("providers/" + draft.listing_id + "/slots");
-  const [date, setDate] = useState(draft.start ? dateKey(draft.start) : "");
+  const [date, setDate] = useState(
+    draft.start ? dateKey(draft.start) : (draft.requested ?? ""),
+  );
   const [more, setMore] = useState(false);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -189,6 +192,17 @@ export function ChooseSlot({
         )}
       </View>
       <Demo />
+      {draft.requested && data && (
+        <Label left color={teal}>
+          {t("पुढील भेटीची तारीख • ", "Follow-up date · ") +
+            day(draft.requested + "T12:00:00+05:30")}
+          {!dates.includes(draft.requested) &&
+            t(
+              " • या दिवशी वेळ उपलब्ध नाही. दुसरी तारीख निवडा.",
+              " · No slots on this date. Choose another day.",
+            )}
+        </Label>
+      )}
       {owner && !draft.previous && (
         <>
           <Label left bold size={20}>

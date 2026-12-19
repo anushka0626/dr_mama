@@ -16,7 +16,9 @@
           "microphonePermission": false,
           "photosPermission": "Choose a profile photo for your demo patient."
         }
-      ]
+      ],
+      "expo-sharing",
+      "expo-notifications"
     ]
   }
 }

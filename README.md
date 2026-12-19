@@ -37,7 +37,7 @@ Sign in with fictional data, then open **Settings → Family profiles**. Every a
 
 Only the name and relationship are required. Date of birth, gender, blood group, address, emergency mobile, medical notes and a square thumbnail are optional. Profiles are stored in local PostgreSQL. The mock OTP system gives anyone with the number access to these records. **Do not enter real personal details, health information or photos.**
 
-Migration 007 creates profiles for existing accounts and adds a trigger for future registrations. The family routes require a valid session and matching X-Account-Id header. GET and POST use /api/auth/family. PUT and DELETE target /api/auth/family/{id}. POST /api/auth/family/{id}/activate changes the selection. Account deletion cascades to profiles. Discovery favourites and recent listings stay at the account level. Appointments, prescriptions and reminders will use the selected profile in later phases.
+Migration 007 creates profiles for existing accounts and adds a trigger for future registrations. The family routes require a valid session and matching X-Account-Id header. GET and POST use /api/auth/family. PUT and DELETE target /api/auth/family/{id}. POST /api/auth/family/{id}/activate changes the selection. Account deletion cascades to profiles. Discovery favourites and recent listings stay at the account level. Each patient has separate appointments, records and reminders.
 
 ## Demo appointments
 
@@ -50,6 +50,21 @@ The weekly rows in `clinic_schedule` use ISO weekday numbers (1 Monday through 7
 - GET `/api/providers/:id/slots` returns available UTC timestamps and the slot duration. No patient identities are exposed.
 - GET and POST `/api/auth/appointments` list and create bookings. POST takes listing, member and start from the selected slot.
 - POST `/api/auth/appointments/:id/reschedule` takes start and revision. POST `/api/auth/appointments/:id/cancel` takes revision. Stale changes or slot conflicts return 409. The authenticated routes use the same session and account header as family profiles.
+
+## Health records and reminders
+
+Run `npm.cmd run migrate` in services/api to apply migration 009 and install the updated dependencies in apps/patient with `npm.cmd ci`. Restart both servers. Use fictional data only. The local demo uses mock OTP and stores attachments in PostgreSQL.
+
+Sign in and open **Health records**. Check the selected patient before adding information. **Switch patient** opens family profiles.
+
+- **History** shows profile notes, past bookings and visits you enter. A past booking alone does not establish that a visit took place.
+- **Prescriptions** accepts existing PDF, JPEG or PNG files up to 5 MiB each. The app does not issue prescriptions or infer doses.
+- **Follow-ups** lets you set a dated reminder. To reserve a slot, complete the separate booking flow and confirm the clinic and time.
+- **Medicines** supports one to four daily times for up to 90 days. Enter times in 24-hour format using India time. You can mark a dose taken or skipped and undo that choice.
+
+Enable notifications on each device. The alert text omits patient and medicine names. Web alerts require an open, running tab with notification permission. Native scheduling queues the next 60 reminders on iOS or 400 on Android across the account. Reopen the app to refresh the queue. Device settings may delay or suppress delivery.
+
+Routes under `/api/auth/care` require a session and matching account header. Removing a record preserves its reminders. Removing a schedule deletes its log. Deleting a profile deletes its records, attachments and schedules.
 
 ## Patient discovery
 

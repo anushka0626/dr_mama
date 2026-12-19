@@ -1,3 +1,6 @@
+import { Care, type Tab } from "./Care";
+import { useAlerts } from "./alerts";
+import { ClipboardList, Bell } from "lucide-react-native";
 import {
   ChooseSlot,
   ReviewVisit,
@@ -92,6 +95,7 @@ type Page =
   | "recent"
   | "family"
   | "member"
+  | "care"
   | "booking"
   | "review"
   | "visits"
@@ -179,6 +183,18 @@ function Patient() {
   const { lang, scale, area, recent } = prefs;
   const [stack, setStack] = useState<Page[]>(["splash"]);
   const page = stack[stack.length - 1];
+  const scroll = React.useRef<ScrollView | null>(null);
+  const [careTab, setCareTab] = useState<Tab>("history");
+  const [restored, setRestored] = useState(false);
+  const alerts = useAlerts(
+    owner,
+    lang,
+    refresh,
+    page !== "splash" && (restored || !!owner),
+  );
+  const pendingAlerts = alerts.due.filter(
+    (e) => e.member_id === activeMember?.id,
+  );
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState(0);
   const [specialty, setSpecialty] = useState(0);
@@ -284,6 +300,7 @@ function Patient() {
     setEditing(null);
     setFamilyError(false);
     setPatient(next);
+    setRestored(true);
     setOrigin(null);
     setQuery("");
     resetExtra();
@@ -303,7 +320,10 @@ function Patient() {
     let active = true;
     Promise.all([
       accountRequest("session")
-        .then((data) => data.patient ?? null)
+        .then((data) => {
+          if (active) setRestored(true);
+          return data.patient ?? null;
+        })
         .catch(() => null),
       Storage.getItem(key).catch(() => null),
       new Promise((r) => setTimeout(r, 1550)),
@@ -337,6 +357,7 @@ function Patient() {
     return () => listener.remove();
   }, [stack.length]);
   function familyChanged(rows: Member[]) {
+    alerts.sync();
     setMembers(rows);
     setFamilyError(false);
     const self = rows.find((p) => p.relation === "self");
@@ -374,6 +395,7 @@ function Patient() {
     visits: t("माझ्या भेटी", "My appointments"),
     review: t("भेट तपासा", "Review appointment"),
     receipt: t("भेटीचा तपशील", "Appointment details"),
+    care: t("आरोग्य नोंदी", "Health records"),
     family: t("माझे कुटुंब", "Family profiles"),
     member: editing?.id
       ? t("प्रोफाइल बदला", "Edit profile")
@@ -643,7 +665,26 @@ function Patient() {
           <>
             {location}
             {patient && (
-              <PatientChip active={activeMember} open={() => go("family")} />
+              <>
+                <PatientChip active={activeMember} open={() => go("family")} />
+                <Button
+                  small
+                  outline
+                  icon={pendingAlerts.length ? Bell : ClipboardList}
+                  title={
+                    pendingAlerts.length
+                      ? t("आठवणी", "Reminders") +
+                        " (" +
+                        pendingAlerts.length +
+                        ")"
+                      : titles.care
+                  }
+                  onPress={() => {
+                    setCareTab(pendingAlerts[0]?.kind ?? "history");
+                    go("care");
+                  }}
+                />
+              </>
             )}
             <View>
               <Label bold color={teal} size={compact ? 20 : 23}>
@@ -1223,6 +1264,37 @@ function Patient() {
             />
           </View>
         );
+      case "care":
+        if (!owner || !activeMember)
+          return familyError ? (
+            <Button
+              title={t("पुन्हा प्रयत्न करा", "Retry")}
+              onPress={() => setRefresh((n) => n + 1)}
+            />
+          ) : (
+            <ActivityIndicator color={teal} />
+          );
+        return (
+          <Care
+            key={activeMember.id}
+            owner={owner}
+            patient={activeMember}
+            initial={careTab}
+            expired={() => void switchAccount(null)}
+            alerts={alerts}
+            switchMember={() => go("family")}
+            top={() => scroll.current?.scrollTo({ y: 0, animated: false })}
+            book={(clinic, requested) => {
+              setBooking({
+                ...clinic,
+                requested,
+                start: "",
+                memberId: activeMember.id,
+              });
+              go("booking");
+            }}
+          />
+        );
       case "booking":
         return (
           booking && (
@@ -1346,6 +1418,15 @@ function Patient() {
                   </Label>
                 )}
                 <Button
+                  icon={ClipboardList}
+                  title={titles.care}
+                  onPress={() => {
+                    setCareTab("history");
+                    go("care");
+                  }}
+                />
+                <Button
+                  outline
                   icon={CalendarDays}
                   title={titles.visits}
                   onPress={() => go("visits")}
@@ -1541,6 +1622,7 @@ function Patient() {
               <ScrollView
                 key={page}
                 ref={(node) => {
+                  scroll.current = node;
                   if (
                     node &&
                     restoreY.current &&
