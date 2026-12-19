@@ -2,11 +2,14 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { app, db } from "./api.ts";
+import { authDb } from "./auth.ts";
+import { randomInt } from "node:crypto";
 const server = app.listen(0, "127.0.0.1");
 await once(server, "listening");
 after(async () => {
   server.close();
   await db.end();
+  await authDb.end();
 });
 async function get(route, status = 200) {
   const response = await fetch(
@@ -117,4 +120,79 @@ test("PDF locations are distinct, traceable and unverified", async () => {
     (await get("/api/providers?area=0&q=Wondercity"))[0].source_page,
     128,
   );
+});
+async function authCall(path, data, status = 200, token) {
+  const response = await fetch(
+    "http://127.0.0.1:" + server.address().port + "/api/auth/" + path,
+    {
+      method:
+        path === "session" ? "GET" : path === "account" ? "DELETE" : "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Patient-Client": "native",
+        ...(token ? { Authorization: "Bearer " + token } : {}),
+      },
+      body: data ? JSON.stringify(data) : undefined,
+    },
+  );
+  assert.equal(response.status, status, path);
+  return response.json();
+}
+const testMobile = () => "698" + randomInt(1000000, 10000000);
+test("mock codes expire and cannot be reused after the attempt limit", async (t) => {
+  const mobile = testMobile();
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  await authCall("request", { mobile: "1234" }, 400);
+  const { mockOtp } = await authCall("request", { mobile });
+  await authCall("request", { mobile }, 429);
+  for (let i = 1; i <= 5; i++)
+    await authCall("verify", { mobile, code: "000000" }, i < 5 ? 401 : 429);
+  await authCall("verify", { mobile, code: mockOtp }, 429);
+  t.mock.timers.tick(31000);
+  const fresh = await authCall("request", { mobile });
+  t.mock.timers.tick(300001);
+  assert.equal(
+    (await authCall("verify", { mobile, code: fresh.mockOtp }, 401)).error,
+    "expired",
+  );
+});
+test("native registration and session revocation", async (t) => {
+  const mobile = testMobile();
+  const { mockOtp } = await authCall("request", { mobile });
+  const { registration } = await authCall("verify", { mobile, code: mockOtp });
+  assert.ok(registration);
+  await authCall("verify", { mobile, code: mockOtp }, 401);
+  await authCall("register", { registration, name: " " }, 400);
+  const payload = { registration, name: "नमुना रुग्ण" };
+  const { patient, token } = await authCall("register", payload);
+  t.after(() =>
+    authDb.query("DELETE FROM patient_access.accounts WHERE id=$1", [
+      patient.id,
+    ]),
+  );
+  await authCall("register", payload, 401);
+  assert.equal(patient.name, payload.name);
+  assert.deepEqual(await authCall("session", null, 200, token), { patient });
+  await authCall("account", null, 401);
+  await authCall("logout", null, 200, token);
+  assert.deepEqual(await authCall("session", null, 200, token), {
+    patient: null,
+  });
+  const again = await authCall("request", { mobile });
+  const next = await authCall("verify", { mobile, code: again.mockOtp });
+  assert.deepEqual(next.patient, patient);
+  await authCall("account", null, 200, next.token);
+  assert.deepEqual(await authCall("session", null, 200, next.token), {
+    patient: null,
+  });
+});
+test("directory and patient data have separate permissions", async () => {
+  const { rows } = await db.query(
+    "SELECT has_schema_privilege(current_user,'patient_access','USAGE') AS access",
+  );
+  assert.equal(rows[0].access, false);
+  const result = await authDb.query(
+    "SELECT has_table_privilege(current_user,'providers','UPDATE') AS writes",
+  );
+  assert.equal(result.rows[0].writes, false);
 });

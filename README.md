@@ -21,6 +21,16 @@ npm.cmd run web
 
 After initial installation skip both npm ci commands. Visit [the preview](http://localhost:8094) and [API health](http://127.0.0.1:4100/health). Both servers are local. Stop the foreground servers with Ctrl+C and run `docker compose stop db` at the root to pause PostgreSQL. The volume retains records.
 
+## Local patient sign-in
+
+Open the settings gear, then **Sign in or register**. Use fictional details only. Enter a ten-digit test mobile number starting with 6–9. The app displays the six-digit mock code on screen. New users enter a name after verification. Returning users go directly to their account. Discovery remains available to guests.
+
+The simulator sends no SMS. Anyone who enters a number can read its code and access or delete that demo account. Never use real patient data. The routes are disabled when NODE_ENV is production. OTPs are held in API memory, expire after five minutes, allow five attempts and have a 30-second resend delay. An API restart invalidates pending codes.
+
+The patient_auth role writes to a separate PostgreSQL schema. Sessions expire after seven days and are revoked on logout. The local browser uses an HttpOnly cookie. Android uses Expo SecureStore. Favourites and recent activity are scoped to the guest or account on the current device. Deletion removes the account and its sessions and clears its activity on the deleting device.
+
+For an existing checkout run `npm run migrate` in services/api, restart the API and run `npm ci` in apps/patient before starting Expo. Keep the API on loopback and open the web app at http://localhost:8094.
+
 ## Patient discovery
 
 Run `npm run migrate` in services/api and restart the API after updating. Install the updated patient dependencies with `npm ci` in apps/patient. The location picker supports manual selection or a one-time foreground GPS fix. GPS selects both pilot areas using `area=pilot`. Coordinates stay in app memory. Select a manual area to clear them. Favourites are saved per listing on this device.

@@ -1,3 +1,5 @@
+import AccountScreen from "./AccountScreen";
+import { type Account, accountRequest } from "./account";
 import {
   Favourite,
   ClinicActions,
@@ -76,6 +78,7 @@ type Page =
   | "home"
   | "nearby"
   | "recent"
+  | "account"
   | "settings"
   | "area"
   | "voice"
@@ -147,6 +150,7 @@ function SpecialtyIcon({
 }
 function Patient() {
   const [loaded, error] = useFonts(fonts);
+  const [patient, setPatient] = useState<Account | null>(null);
   const [prefs, setPrefs] = useState(initial);
   const { lang, scale, area, recent } = prefs;
   const [stack, setStack] = useState<Page[]>(["splash"]);
@@ -234,17 +238,47 @@ function Patient() {
   const change = (values: Partial<typeof initial>) => {
     const next = { ...prefs, ...values };
     setPrefs(next);
-    Storage.setItem(key, JSON.stringify(next)).catch(() =>
+    Storage.setItem(
+      patient ? key + "-" + patient.id : key,
+      JSON.stringify(next),
+    ).catch(() => setStorageError(true));
+  };
+  async function switchAccount(next: Account | null, deleted = false) {
+    const nextKey = next ? key + "-" + next.id : key;
+    let stored = {};
+    try {
+      if (deleted && patient) await Storage.removeItem(key + "-" + patient.id);
+      stored = JSON.parse((await Storage.getItem(nextKey)) ?? "{}");
+    } catch {
+      setStorageError(true);
+    }
+    const updated = { ...initial, lang, area, scale, ...stored };
+    setPrefs(updated);
+    setPatient(next);
+    setOrigin(null);
+    setQuery("");
+    resetExtra();
+    setSpecialty(0);
+    setKind(0);
+    setStack(["home", "settings"]);
+    await Storage.setItem(nextKey, JSON.stringify(updated)).catch(() =>
       setStorageError(true),
     );
-  };
+  }
   useEffect(() => {
     let active = true;
     Promise.all([
+      accountRequest("session")
+        .then((data) => data.patient ?? null)
+        .catch(() => null),
       Storage.getItem(key).catch(() => null),
       new Promise((r) => setTimeout(r, 1550)),
-    ]).then(([saved]) => {
+    ]).then(async ([account, guest]) => {
+      const saved = account
+        ? await Storage.getItem(key + "-" + account.id).catch(() => null)
+        : guest;
       if (!active) return;
+      setPatient(account);
       if (saved) {
         try {
           setPrefs({ ...initial, ...JSON.parse(saved) });
@@ -275,6 +309,9 @@ function Patient() {
     nearby: t("जवळचे", "Nearby"),
     saved: t("आवडते", "Favourites"),
     recent: t("मागील नोंदी", "Recent activity"),
+    account: patient
+      ? t("माझे खाते", "My account")
+      : t("लॉग इन किंवा नोंदणी", "Sign in or register"),
     settings: t("माझे प्रोफाइल", "My profile"),
     area: t("ठिकाण निवडा", "Choose area"),
     voice: t("बोलून सांगा", "Voice search"),
@@ -463,7 +500,8 @@ function Patient() {
     });
   }
   function content() {
-    if (!intro && page !== "language" && !catalog.data) return pending(catalog);
+    if (!intro && page !== "language" && page !== "account" && !catalog.data)
+      return pending(catalog);
     if (!intro && catalog.data && !selectedArea)
       return <Label>{t("परिसर उपलब्ध नाही", "No areas available")}</Label>;
     switch (page) {
@@ -1091,15 +1129,29 @@ function Patient() {
             />
           </View>
         );
+      case "account":
+        return (
+          <AccountScreen
+            patient={patient}
+            complete={switchAccount}
+            cancel={back}
+          />
+        );
       case "settings":
         return (
           <>
             <View style={[s.center, { paddingVertical: 22 }]}>
               <UserRound size={64} color={teal} />
               <Label bold size={24}>
-                {t("अतिथी वापरकर्ता", "Guest user")}
+                {patient?.name ?? t("अतिथी वापरकर्ता", "Guest user")}
               </Label>
+              {patient && <Label color={muted}>+91 {patient.mobile}</Label>}
             </View>
+            <Button
+              icon={UserRound}
+              title={titles.account}
+              onPress={() => go("account")}
+            />
             <View style={s.card}>
               {row(
                 Languages,

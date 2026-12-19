@@ -4,6 +4,11 @@
     "slug": "dr-mama-patient",
     "version": "0.1.0",
     "orientation": "portrait",
-    "android": { "package": "in.doctormama.patient" }
+    "android": {
+      "package": "in.doctormama.patient"
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
   }
 }

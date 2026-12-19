@@ -22,6 +22,7 @@
     "expo": "~55.0.0",
     "expo-font": "~55.0.8",
     "expo-location": "~55.1.15",
+    "expo-secure-store": "~55.0.18",
     "lucide-react-native": "^1.94.0",
     "react": "19.2.0",
     "react-dom": "19.2.0",

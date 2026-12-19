@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import pg from "pg";
+import { auth } from "./auth.ts";
 // @ts-expect-error Shared native ESM config used by the migration runner.
 import { config } from "./db.mjs";
 
@@ -8,11 +9,17 @@ export const db = new pg.Pool({ ...config, max: 6 });
 db.on("error", () => console.error("Lost idle database connection"));
 export const app = express();
 app.disable("x-powered-by");
-app.use(cors({ origin: [/^http:\/\/(localhost|127\.0\.0\.1):(8094|8081)$/] }));
+app.use(
+  cors({
+    credentials: true,
+    origin: [/^http:\/\/(localhost|127\.0\.0\.1):(8094|8081)$/],
+  }),
+);
 app.use((_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+app.use("/api/auth", auth);
 const columns =
   "id, ARRAY[name_mr,name_en] AS name, area,specialty,degree,hours,fee,demo_fee,hospital,sample,address,source_file,source_page,unverified,languages,windows,landmark,latitude,longitude";
 const validId = (v: unknown): v is string =>
@@ -94,6 +101,10 @@ app.get("/api/providers/:id", async (req, res) => {
   res.json(rows[0]);
 });
 const onError: ErrorRequestHandler = (error, _req, res, _next) => {
+  if (error.status === 400 || error.status === 413) {
+    res.status(error.status).json({ error: "invalid" });
+    return;
+  }
   console.error("Directory request failed", error.code ?? error.name);
   res.status(503).json({ error: "Directory unavailable" });
 };

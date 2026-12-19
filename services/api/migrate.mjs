@@ -26,6 +26,12 @@ try {
     console.log("Applied", name);
   }
   if (!process.env.API_PASSWORD) throw Error("Missing API_PASSWORD");
+  if (!process.env.AUTH_PASSWORD)
+    throw Error("Run npm run setup for local auth");
+  await client.query(
+    "ALTER ROLE patient_auth PASSWORD " +
+      pg.escapeLiteral(process.env.AUTH_PASSWORD),
+  );
   await client.query(
     "DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='directory_reader') THEN CREATE ROLE directory_reader LOGIN; END IF; END $$",
   );
