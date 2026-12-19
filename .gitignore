@@ -1,0 +1,7 @@
+node_modules/
+.env
+*.log
+docs/Listofdoctor.pdf
+__pycache__/
+.env.*
+
